@@ -1,0 +1,32 @@
+---
+name: record-decision
+description: Write a new ADR, or change an existing ADR's status, in docs/project/decisions/. Use when a choice is hard to reverse, cuts across the project, or resolves an open question, or when an ADR is accepted, superseded, or rejected.
+---
+
+# Record a decision
+
+The source of truth is the "Decisions" section of `docs/project/workflow.md`, which holds the ADR template. Read it before writing.
+
+## New ADR
+
+1. Find the next ID: ask `scout` for it. It checks the files on every branch, because parallel planning branches can take the same number. IDs are numbered in order and never reused.
+2. Create `docs/project/decisions/proposed/ADRnnnn-<slug>.md` from the template, with `Status: Proposed`. If the user settles it in the same session, create it in `decisions/accepted/` with `Status: Accepted` instead. The filename is the ID plus a slug.
+3. Fill in the date, and the Question and Issue links if they apply. Write Context, Decision, Consequences, and Alternatives considered. List rejected options in Alternatives considered, so they don't come back unnoticed.
+4. Link the ADR from its destination page under *Decisions*, and remove the matching entry from *Open questions*.
+
+## Status changes
+
+Run `.claude/agents-workflow/move-doc.sh`. It moves the file to the folder for the new status, sets the Status line, and rewrites every link to the file. Never move the file or edit the Status line by hand.
+
+- **Accepted:** `.claude/agents-workflow/move-doc.sh ADRnnnn accepted`.
+- **Superseded:** the replacing ADR is accepted. `.claude/agents-workflow/move-doc.sh <old ADRnnnn> superseded <new ADRnnnn>` sets `Superseded by` with a link to the new one.
+- **Rejected:** `.claude/agents-workflow/move-doc.sh ADRnnnn rejected`. A rejected option is recorded so it isn't proposed again by accident.
+
+## Links
+
+Link ADRs and destinations with relative Markdown links to the file where it is now, such as `[ADR0003](../../decisions/accepted/ADR0003-csv-output.md)` from a destination page. `.claude/agents-workflow/move-doc.sh` keeps them working when a file moves. In issues and PRs, write the bare ID (`ADR0003`): `.claude/agents-workflow/ticket-graph.sh` picks it up from there.
+
+## Checks
+
+- Check that every relative link you added resolves to an existing file, and read the files `.claude/agents-workflow/move-doc.sh` reports it rewrote.
+- Run `just check` before calling the work done.

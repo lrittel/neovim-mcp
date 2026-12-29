@@ -1,0 +1,34 @@
+---
+name: planning-session
+description: Run a planning session for neovim-mcp. Claims the planning ticket, triages Backlog bugs, accepts or rejects draft intents, answers open questions as ADRs, updates the destination page, and drafts tickets. Use only when the user asks to plan, or to start a planning session.
+---
+
+# Planning session
+
+This skill is the checklist. Before starting, read "Planning sessions" in `docs/project/workflow.md`, and "Model" and "Planning tickets" in `docs/project/planning.md`. Read its other sections when a step names them, and "Destination page" before you edit one.
+
+1. **Claim the planning ticket** the same way as any ticket: `.claude/agents-workflow/ticket.sh claim <nn>`.
+2. **Triage Backlog bugs first.** Every planning session starts with them. Use the `triage-bugs` skill.
+   Then list what waits on the user: `gh issue list --label needs:owner --state open`. Go through the items with the user, record each answer with `.claude/agents-workflow/ticket.sh answered <nn> <file>` (never for a gate, which the user closes), and move expensive questions from tickets onto their destination pages.
+3. **Review draft intents.** List them: `ls docs/project/intents/draft/`. Go through each with the user, and settle it one of these ways, following "Intents" in `docs/project/planning.md`. Every state change runs `.claude/agents-workflow/move-doc.sh`, which moves the file and fixes the links to it:
+   - **New destination:** go on with step 4.
+   - **Existing destination:** add it to that destination's page (`Intents:`, *Constraints*, *Open questions*), run `.claude/agents-workflow/move-doc.sh INTnnnn accepted`, fill in its `Destination:` line, and commit both together.
+   - **Rejected:** once the user confirms, run `.claude/agents-workflow/move-doc.sh INTnnnn rejected "<reason>"`, and commit it.
+   - **Supersedes an accepted intent:** accept the new one as above, then run `.claude/agents-workflow/move-doc.sh <old INTnnnn> superseded <new INTnnnn>`.
+   - **Still a draft:** it needs more from its author. Leave it, and note what is missing under its *Open questions*.
+   A want the user brings up in the session that has no intent yet gets captured first, with `capture-intent`.
+4. **Create destinations.** A new destination starts from one or more accepted intents. Draft its goal, non-goals, and success criteria from them, and get the user's approval first. The goal must solve each intent's problem. Then follow "Creating a destination" in `docs/project/planning.md`: next ID, milestone, page with *Constraints* filled in, intents accepted, commit. Never pick an ID by guessing; ask `scout` for it.
+5. **Answer open questions.** Each open question sits on its destination page in `docs/project/destinations/open/`.
+   - A cheap question is answered in the session.
+   - A question that needs effort gets a `kind:planning` ticket, which may cover several questions.
+   - Each answer becomes an ADR (use `record-decision`). Remove the question from the destination page, and link the ADR under *Decisions*. If it settles how a constraint is met, link it under *Constraints* too.
+6. **Draft tickets.** First look for an existing one, closed ones included: `gh issue list --state all --search "<text>"`, then `.claude/agents-workflow/ticket-show.sh <nn>` for a likely match. An issue that predates the workflow has no kind: set it with `.claude/agents-workflow/ticket.sh kind <nn> task|bug|planning` instead of filing a duplicate. For a new ticket, use the Task template in `.github/ISSUE_TEMPLATE/task.md`: Summary naming the destination, a "Done when" checklist, and the IDs of the decisions. Attach each ticket as a sub-issue of its slice, or directly under the milestone. Write the body to a file under `$TMPDIR`, then `.claude/agents-workflow/ticket.sh create task "<title>" <file> --tier junior|senior --milestone "<DESTnnnn: name>"` (it prints the URL, and leaves the ticket in Backlog). Add `--parent <slice-nn>` if it belongs to a slice, and `--blocked-by <nn>` for each blocker, so create slices and blockers first. To link existing tickets, use `.claude/agents-workflow/ticket.sh sub-issue <slice-nn> <ticket-nn>` and `.claude/agents-workflow/ticket.sh block <nn> <blocker-nn>...`. To change a draft after the user's review, write the full new body and run `.claude/agents-workflow/ticket.sh body <nn> <file>`; as answers come in, keep a planning ticket current the same way, and tick "Done when" items, all in one call, with `.claude/agents-workflow/ticket.sh check <nn> "<item text>"...`. A constraint met by a ticket points at that ticket under *Constraints*.
+7. **Plan gates.** For a new destination, or a destination whose plan changes, agree its gates with the user and create a gate ticket for each (`.claude/agents-workflow/ticket.sh create task "Gate: <name>" <file> --needs-owner`), as "Gates" in `docs/project/planning.md` describes. Every destination ends with a final gate.
+8. **Set the tier.** `create` already needs a tier for each task; to set or correct one later, run `.claude/agents-workflow/ticket.sh tier <nn> junior|senior`. Choose it by the rules under "Tiers" in `docs/project/workflow.md`. When in doubt, choose junior.
+   A ticket whose only open part is one design choice is not a reason for `tier:senior`. Settle the choice in the session, as an ADR or as a decision in the ticket, and give the ticket `tier:junior`.
+   To calibrate, read the escalation comments on recent tickets: `gh search issues "Escalated to tier:senior" in:comments --repo lrittel/neovim-mcp`. Similar tickets that kept escalating should start as senior.
+9. **Blocking links.** A ticket blocked by an open question gets a native blocked-by link to the planning ticket. Do not mark it Ready while the question is open.
+10. **Ready is the user's call.** Set a ticket to Todo only after the user approves it in the session. Ask about each drafted ticket; do not assume approval. Collect the answers first, then set all the approved tickets in one call: `.claude/agents-workflow/ticket.sh ready <nn>...`.
+11. **Close the planning ticket** as completed once its questions are answered and the output is written down: `.claude/agents-workflow/ticket.sh close <nn> completed`.
+
+Non-goals are scope decisions. They go on the destination page under *Non-goals*, not in a separate list.

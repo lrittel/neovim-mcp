@@ -1,0 +1,13 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: e2dd05e
+_src_path: gh:lrittel/template-agents
+check_command: just check
+disable_commit_signing: true
+docs_dir: docs/project
+generate_claude_md: true
+github_repo: lrittel/neovim-mcp
+planning_docs: true
+project_name: neovim-mcp
+trunk_branch: main
+update_command: nix run github:lrittel/templates -- update
+use_worktrunk: false

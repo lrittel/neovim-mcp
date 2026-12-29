@@ -1,0 +1,30 @@
+# Agent workflow
+
+neovim-mcp is planned and built with an agent workflow. Claude Code loads this file at session start, alongside `CLAUDE.md`. It is managed by template-agents (copier): change the template, or expect `copier update` to merge your edits. Update to a newer template revision with the `update-template` skill.
+
+## Process
+
+- Planning (intents, destinations, open questions, decisions) lives in `docs/project/`. `planning.md` and `workflow.md` there explain the process. Skills name the sections they need: read those, not the whole files.
+- Intents, destinations, and decisions sit in one folder per state (`docs/project/intents/draft/`, `destinations/open/`, `decisions/accepted/`, ...). Change a state only with `.claude/agents-workflow/move-doc.sh <ID> <state>`, which moves the file, sets its `Status:` line, and rewrites the links to it. Never move one or edit its `Status:` line by hand.
+- A new want is captured as a draft intent (`INTnnnn`, in `docs/project/intents/draft/`) with `capture-intent`, in its author's words, before anyone designs for it. Only a planning session accepts an intent into a destination. An accepted intent is frozen: a changed want becomes a new intent that supersedes it. Use the terms in `docs/project/glossary.md` in code, docs, and issues, and add new terms there.
+- Units of work are GitHub milestones, issues, and sub-issues in `lrittel/neovim-mcp`. The issue's status field tracks progress: Backlog is unapproved, Todo marks an approved (Ready) ticket, In progress and In review follow the work, and a closed issue is Done. The assignee is the claim. Never assign a ticket the user has not approved, except by claiming it: GitHub moves an assigned issue to Todo. `workflow.md` has the table under "Status".
+- Issues are labelled `kind:task`, `kind:bug`, or `kind:planning`, and tasks carry `tier:junior` or `tier:senior`. Bugs are triaged in planning sessions. Commits for an issue carry `Refs #nn`. A PR that completes its ticket uses `Closes #nn` on its last commit and in its PR description; a PR that only part-completes it uses `Refs #nn` throughout. A small fix with no issue has neither.
+- Skills in `.claude/skills/` (`orchestrate`, `wrap-up`, `planning-session`, `capture-intent`, `execute-ticket`, `submit-ticket`, `triage-bugs`, `record-decision`, `restack-stack`, `update-template`, `report-template-issue`) and agents in `.claude/agents/` (`junior-`/`senior-implementer`, `junior-`/`senior-reviewer`, `scout`) carry out this process. `/orchestrate` is the entry point.
+- Tracker reads: `.claude/agents-workflow/ticket-graph.sh` for the graph of open tickets, `.claude/agents-workflow/ticket-show.sh <nn>` for one issue in full, open or closed, and `gh issue list --state all --search "<text>"` to find issues, including closed ones.
+- Tracker writes go through `.claude/agents-workflow/ticket.sh`; run it with `help` for its commands. Raw `gh issue create/edit/close/comment` and `gh pr edit`, and the GitHub MCP server's tools for the same writes, are denied in `.claude/settings.json`.
+- If a tracker write fails because a workflow label is missing, offer the user to run `.claude/agents-workflow/setup-github-labels.sh`, which creates them, and run it only once they agree.
+- When the workflow itself gets in the way (a skill, agent, rule, permission, or script from template-agents), file it on the template with `report-template-issue`. Implementers, reviewers, and `scout` put it in their report as **Workflow friction** instead, and the session that runs them files it.
+- `just check` runs every check. Run it before you consider work done; implementers commit only after it passes.
+
+## Git
+
+- Ticket branches are named `<nn>-<slug>` and stack on each other, starting from `main`.
+- Stacked branches use git-spice (`gs`) where the repository already tracks branches with it. Check with `git rev-parse --verify --quiet refs/spice/data` (exit 0: it does), not with a `gs` command: `gs log short -a` initialises git-spice in a repository that doesn't use it yet. Without git-spice, or where `gs` isn't installed (Claude Code web sessions), use plain git. Ask before running `gs repo init`.
+- `.claude/settings.json` enforces the git rules: force-pushes ask first; merging PRs, deleting remote branches, `gs repo sync`, and global git config are denied. Commits and tags are never signed in Claude Code sessions (its `env` block), because the sandbox cannot reach gpg-agent.
+- Merging is the owner's job.
+
+## Sandbox
+
+- Inside the Claude Code sandbox, `.claude/agents/`, `.claude/skills/`, `.claude/hooks/`, and `.claude/settings.json` are read-only. Before running its hooks, pre-commit checks out the staged version of files with unstaged changes and restores them afterwards. It can't do that for these files, so the commit fails and leaves the other unstaged changes rolled back, saved in the patch file it names under `~/.cache/pre-commit/`. Before a sandboxed commit, stage every change under those paths, or commit outside the sandbox. To recover a rolled-back file, run `git apply --include=<file> <patch>`.
+- The sandbox mounts empty character devices over paths it protects, so they show up as untracked files. Never `git add` one (`ls -l` shows a leading `c`).
+- Pushing, opening PRs, and `nix develop` need to run outside the sandbox.

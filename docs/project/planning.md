@@ -1,0 +1,159 @@
+# Planning
+
+How intents, destinations, milestones, and open questions are planned in neovim-mcp. Planning lives in the docs. Units of work live on GitHub. Each intent has one page in [Intents](intents/README.md), and each destination one page in [Destinations](destinations/README.md).
+
+<!-- Managed by template-agents (copier). Local edits are merged on `copier update`. -->
+
+## Model
+
+- **Intent** (`INTnnnn`): what someone wants, why, and under which constraints, in their own words. It records what was asked for. A destination records what was decided. See [Intents](#intents).
+- **Destination** (`DESTnnnn`): a goal the project works toward, such as a release or a feature. Each destination is a GitHub milestone titled with its ID and name, for example `DEST0001: Release 1.0`. A new destination starts from one or more accepted intents.
+- **Slice**: a feature issue under the milestone. It exists only when it groups two or more tickets.
+- **Ticket**: a unit of work. It is a sub-issue of a slice, or sits directly under the milestone when it stands alone.
+- **Decision** (`ADRnnnn`): an [architecture decision record](decisions/README.md) in the docs.
+- **Planning ticket** (`kind:planning`): work that resolves open questions, or plans a feature that has no plan yet. It is closed as completed once its questions are answered and its output is written down.
+- **Gate**: a ticket where execution stops until you have checked the work yourself. See [Gates](#gates).
+
+The docs own *why* and *what was decided*. GitHub owns *status*, *owner*, and *when*. Neither copies the other.
+
+## State folders
+
+Intents, destinations, and decisions each sit in a folder for their state, so the file tree shows what is open, settled, or done:
+
+| Kind         | Folders                                                        |
+| ------------ | -------------------------------------------------------------- |
+| Intents      | `intents/draft/`, `accepted/`, `rejected/`, `superseded/`      |
+| Destinations | `destinations/open/`, `reached/`, `cancelled/`                 |
+| Decisions    | `decisions/proposed/`, `accepted/`, `superseded/`, `rejected/` |
+
+A file's ID never changes, but its folder does. Change a state only with `.claude/agents-workflow/move-doc.sh <ID> <state>`: it moves the file, sets its `Status:` line to match, and rewrites every relative link to it. Never move one by hand, and never edit its `Status:` line by hand. For `superseded`, pass the ID that replaces it (`.claude/agents-workflow/move-doc.sh ADR0003 superseded ADR0007`). For `rejected`, pass the reason (`.claude/agents-workflow/move-doc.sh INT0004 rejected "covered by INT0002"`). The script changes files only; commit them with the rest of the change.
+
+Link these pages with relative Markdown links to the file, as with any docs page. Write new links to where the file is now; the script keeps them right from then on.
+
+## Intents
+
+An intent captures a want before anyone designs for it: the problem, the outcome wanted, who and what it affects, and the constraints. It is written in the words of the person who wants it (its author), not as a solution. The `capture-intent` skill interviews the author and writes it. Any session can capture an intent; only a planning session accepts one.
+
+Each intent gets `intents/draft/INTnnnn-<slug>.md`. Its state is its [folder](#state-folders). Use this template:
+
+```markdown
+# INTnnnn: <Title>
+
+Status: Draft | Accepted | Rejected: <one-line reason> | Superseded by [INTnnnn](../accepted/INTnnnn-<slug>.md)
+Author: <who wants this>
+Date: YYYY-MM-DD
+Destination: <link to the destination page, once accepted>
+
+## Problem
+
+<What is wrong or missing today, and for whom. Why it matters now.>
+
+## Proposed outcome
+
+<What is different once this is done, as the author sees it. Not a design.>
+
+## Affected users and systems
+
+- <User group or system>: <how it is affected>.
+
+## Constraints
+
+- <Constraint>: <where it comes from, if not obvious>.
+
+## Open questions
+
+- <What the author doesn't know yet, or left open.>
+```
+
+Rules:
+
+- **Draft** is the state after capture. A draft can be edited freely, by the author or in a planning session.
+- **Accepted** means a planning session took it on. Into a new destination: follow [Creating a destination](#creating-a-destination). Into an existing one: add the intent to the page's `Intents:` line, its constraints under *Constraints*, and its open questions under *Open questions*. Either way, run `.claude/agents-workflow/move-doc.sh INTnnnn accepted`, and fill in its `Destination:` line, in the same commit as the destination page. From then on the intent is frozen: only its `Status:` and `Destination:` lines change.
+- **A changed want is a new intent.** Capture it, and once it is accepted, run `.claude/agents-workflow/move-doc.sh <old INTnnnn> superseded <new INTnnnn>`. That keeps what was asked for apart from what was built.
+- **Rejected** intents keep their file, in `rejected/`, with the reason on the `Status:` line (`.claude/agents-workflow/move-doc.sh INTnnnn rejected "<reason>"`), so the same want isn't proposed again unnoticed.
+- One destination can carry several intents. An intent belongs to one destination.
+
+## Destination page
+
+Each destination gets `destinations/open/DESTnnnn-<slug>.md`, created before its first ticket. Its state is its [folder](#state-folders). Use this template:
+
+```markdown
+# DESTnnnn: <Destination name>
+
+Status: Open | Reached | Cancelled
+Milestone: <link to the GitHub milestone>
+Intents: <links to the accepted intents this destination carries out>
+
+## Goal
+
+<What reaching this destination looks like, and the success criteria. It must solve each intent's problem.>
+
+## Non-goals
+
+- <Thing ruled out>: <one-line reason>.
+
+## Constraints
+
+- <Constraint, from INTnnnn>: <how it is met: ADRnnnn, a non-goal, or a ticket>.
+
+## Gates
+
+- <Gate name>: <what you check, and after which tickets>. Ticket: <link to the gate ticket>.
+
+## Open questions
+
+- <Question>. Ticket: <link to the planning ticket, if any>.
+
+## Decisions
+
+- [ADRnnnn](../../decisions/accepted/ADRnnnn-<slug>.md): <one-line gist>.
+```
+
+Rules:
+
+- Every constraint of every linked intent has a line under *Constraints*. A constraint that isn't met yet points at the ticket or open question that will meet it.
+- An intent's open questions move to *Open questions* when it is accepted, unless the session answers them right away.
+- An open question stays in the list until it is answered. The answer becomes an ADR, the entry is removed, and the ADR is linked under *Decisions*.
+- An open question that needs effort gets a `kind:planning` ticket, which may cover several questions. A cheap question is answered in the next planning session, or gets a ticket there if it turns out to need one.
+- A ticket blocked by an open question gets a native "blocked by" link to the planning ticket. A ticket is not Ready while it has a blocking question.
+
+## Gates
+
+A gate is a point where execution stops until you have checked the work yourself, for example how a feature feels once it works end to end. Agents check tickets one at a time. A gate is where you check what they add up to.
+
+- Each gate is a ticket under the milestone, titled `Gate: <name>`, with the `needs:owner` label and no tier. Its "Done when" lists what you check. It is never set to Todo.
+- Tickets after the gate get a "blocked by" link to the gate ticket, so they are not Ready until it closes.
+- You close the gate ticket when the checks pass. Findings become new tickets. A finding that changes what is wanted, rather than how it is built, becomes a new intent instead.
+- Every destination has at least one gate: the last one, before it is reached. Add others where a wrong turn would be expensive to undo.
+
+Gates are planned with the destination, and listed on its page under *Gates*.
+
+## Reaching a destination
+
+A destination is reached when its goal and success criteria are met. In this order:
+
+1. **Tickets.** Every ticket under the milestone is closed, except the final gate.
+2. **Review.** Run `senior-reviewer` on the destination's range: from the commit that added its page to the current `main`. It checks the work against the goal and *Constraints*, and against the problem of each linked intent. Findings that matter become tickets under the milestone. Repeat once they are closed, until the review passes.
+3. **Final gate.** You check the success criteria yourself and close the final gate ticket.
+4. **User-facing docs.** Update what users read about the project's state: the README, the changelog, or the release notes.
+5. **Close.** Run `.claude/agents-workflow/move-doc.sh DESTnnnn reached`, commit the changes as `docs(project): reach DESTnnnn <name>`, and close the milestone with `.claude/agents-workflow/ticket.sh milestone-close DESTnnnn` (it asks for your approval).
+
+A cancelled destination skips steps 2 to 4. Its open tickets are closed as not planned, and its page moves with `.claude/agents-workflow/move-doc.sh DESTnnnn cancelled`. Each of its intents is rejected with the reason (`.claude/agents-workflow/move-doc.sh INTnnnn rejected "<reason>"`), unless you move it to another destination.
+
+## Creating a destination
+
+A destination is created in a [planning session](workflow.md#planning-sessions), from one or more accepted intents, and only after you have approved its goal, non-goals, and success criteria. Create it in this order:
+
+1. **Next ID.** Ask `scout`: it takes the highest `DESTnnnn` across the milestones and the files in every folder of `destinations/`, then adds one. IDs are numbered in order and never reused, even for cancelled destinations.
+2. **Milestone.** Create it with `.claude/agents-workflow/ticket.sh milestone-create "DESTnnnn: <Name>" "<One line.>"`. Keep the URL it prints for the page.
+3. **Page.** Write `destinations/open/DESTnnnn-<slug>.md` from the template, with `Status: Open`, the milestone URL in the `Milestone:` line, and links to the intents, still in `intents/draft/`, in the `Intents:` line. List each intent's constraints under *Constraints*, and move its open questions to *Open questions*.
+4. **Intents.** Run `.claude/agents-workflow/move-doc.sh INTnnnn accepted` for each intent, which also fixes the page's links to it. Then link the page in the intent's `Destination:` line.
+5. **Commit.** Stage the page and the intents, then commit them as `docs(project): add DESTnnnn <name>`.
+
+Create the milestone before the page, so the page can link to it.
+
+## Planning tickets
+
+A planning ticket resolves open questions. Create it from the [Planning issue template](../../.github/ISSUE_TEMPLATE/planning.md). Its "Done when" lists the questions it must answer. An agent claims it by assigning itself, like any other ticket. It is Ready once it lists those questions and you have approved the scope, which sets it to Todo. Each answer becomes an ADR, or a slice or ticket if it turns out to need work. The ticket is closed as completed once all its questions are answered.
+
+Non-goals are scope decisions. They live on the destination page, not in a separate list.

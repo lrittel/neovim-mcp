@@ -1,0 +1,166 @@
+# Workflow
+
+How work is done in neovim-mcp. Work is planned in the docs ([Planning](planning.md)) and executed as GitHub issues, one PR per ticket.
+
+<!-- Managed by template-agents (copier). Local edits are merged on `copier update`. -->
+
+## Tracker
+
+GitHub holds the units of work:
+
+- **Milestones** for destinations (`DESTnnnn`).
+- **Issues** for slices and tickets. Tickets are sub-issues of a slice, or sit directly under the milestone.
+- **Blocked by** links for dependencies.
+- **Assignees** are the claim. Assigning an issue marks it as taken.
+- **Issue statuses** record approval and progress (see [Status](#status)).
+- **Labels** for kinds (`kind:task`, `kind:bug`, `kind:planning`), for [tiers](#tiers) (`tier:junior`, `tier:senior`), for `needs:owner`, and for `priority:critical`. `.claude/agents-workflow/setup-github-labels.sh` creates them.
+
+### Status
+
+A ticket's status is GitHub's issue status field, not a Projects field. Only Todo is set by hand, because it records your approval:
+
+| Status      | Meaning                                                  |
+| ----------- | -------------------------------------------------------- |
+| Backlog     | Not approved. New tickets start here.                    |
+| Todo        | Ready: approved, and open to be claimed if unassigned.   |
+| In progress | Claimed. `ticket.sh claim` sets it.                      |
+| In review   | A PR is open. GitHub sets it.                            |
+| Done        | Closed as completed.                                     |
+
+An agent sets Todo only after you approve the ticket: in a planning session, or by picking it from the checklist that `orchestrate` shows when nothing is Ready (see [Orchestrate](orchestrate.md)). GitHub also moves statuses on its own: assigning a person sets Todo, so **don't assign a ticket you haven't approved**. Move a reopened bug back to Backlog, so it goes back to triage.
+
+Filters: [Ready](https://github.com/lrittel/neovim-mcp/issues?q=is%3Aopen+status%3Atodo+no%3Aassignee), [In progress](https://github.com/lrittel/neovim-mcp/issues?q=is%3Aopen+status%3A%22in+progress%22), [Backlog](https://github.com/lrittel/neovim-mcp/issues?q=is%3Aopen+status%3Abacklog).
+
+### Waiting on you
+
+Everything an agent needs from you carries the `needs:owner` label, so one filter lists it: [open issues with `needs:owner`](https://github.com/lrittel/neovim-mcp/issues?q=is%3Aopen+label%3Aneeds%3Aowner). An agent adds the label and a comment that says what it needs and what it recommends when:
+
+- an expensive question stops a ticket,
+- a ticket fails review twice,
+- the environment blocks a check (blocked-env), with the exact fix,
+- a check only you can do is due, such as a [gate](planning.md#gates).
+
+Answer in a comment, then remove the label. Or answer in the session: the agent records your answer as a comment and removes the label with `.claude/agents-workflow/ticket.sh answered <nn> <file>`, which asks for your approval. The session that resumes the work reads the comment. Open questions that belong to a destination still go on its page, and only the planning ticket that resolves them carries the label.
+
+## Tasks
+
+Create tickets from the [Task issue template](../../.github/ISSUE_TEMPLATE/task.md). It has three sections:
+
+- **Summary**: why the ticket exists, naming its destination (`DESTnnnn`).
+- **Done when**: the acceptance criteria as a checklist.
+- **Decisions**: the ID of each ADR (`ADRnnnn`) the ticket depends on.
+
+A ticket is **Ready** when its acceptance criteria are written, it has a [tier](#tiers), it has no open blocking question, and you have approved it. Approval sets its status to Todo (see [Status](#status)).
+
+## Bugs
+
+Bugs are filed with the [Bug issue template](../../.github/ISSUE_TEMPLATE/bug.md). They start in Backlog. A planning session triages each one, and triage ends in one of four outcomes:
+
+- **Ready:** the bug is reproduced and the fix is clear. The issue becomes a ticket: add a "Done when" checklist, a tier, links to any decisions, and, once you approve it, the status Todo. Add a destination only if the bug blocks one. A fix that needs several tickets becomes a slice.
+- **Needs info:** the bug can't be reproduced yet. It stays in Backlog with a comment asking the reporter for what's missing.
+- **Blocked by an open question:** the fix depends on an open question. Answer it in a planning session, or open a `kind:planning` ticket for it and add a blocked-by link to that.
+- **Closed:** the bug is out of scope or a duplicate. Close it as "not planned" or as a duplicate, linking the original. A "bug" that is really a new want (the software works as built, but not as needed) is captured as an [intent](planning.md#intents) with `capture-intent`, and closed as not planned with a comment naming the `INTnnnn`.
+
+Triage starts with the Backlog bugs at the beginning of every planning session.
+
+Rules:
+
+- Set the milestone only when the bug blocks a destination's goal. A bug found after its destination is reached is a standalone bug, with no destination.
+- There is no fast lane. A critical bug is triaged first, and gets `priority:critical`, so `orchestrate` runs its stack first.
+- "Done when" includes a regression test by default. Record a waiver in the ticket when a test isn't practical.
+- A regression of a fixed bug reopens the same issue. File a new issue, linked as related, only when the symptom changes.
+- The bug template asks for the version or commit where the bug appears. "Unknown" is allowed.
+
+Bugs found during execution:
+
+- **Small fix:** a change of 20 lines or fewer, in one commit, that needs no decision. Fix it in the ticket's PR as a separate commit, and mention it in the PR description. No issue, and no regression test is needed.
+- **Bigger than expected:** if the fix grows past 20 lines, file a bug issue, assign yourself to it, and open a draft PR for it directly. The bug has already been reproduced, so it doesn't go through a planning session.
+
+Before the repository is made public, add a private route for security reports, and link it here. Until then, all bugs are filed publicly in the issue tracker.
+
+## Planning sessions
+
+A planning session is you and an agent working out scope. It decides which intents are taken on, which tickets exist, which questions are open, and which tickets are Ready.
+
+- Wants are captured as [intents](planning.md#intents) first, with `capture-intent`, at any time. A planning session goes through the draft intents after bug triage, and accepts each into a destination, rejects it, or leaves it as a draft.
+- A planning session claims its planning ticket the same way an execution session claims a ticket. See [Planning tickets](planning.md#planning-tickets).
+- The agent sets a ticket to Todo once you approve it in the session, and not before.
+- Open questions and decisions are updated on the destination page in the same session.
+- New destinations are created in the session too, from accepted intents, once you approve their goal, following [Creating a destination](planning.md#creating-a-destination).
+
+## Execution sessions
+
+An execution session takes Ready tickets and turns them into PRs. This section says what to expect. The steps the agents follow are in the skills it links, and the rules every session needs are in [the rules file](../../.claude/rules/agent-workflow.md).
+
+- **Entry point.** [`orchestrate`](../../.claude/skills/orchestrate/SKILL.md) surveys the tracker, groups the eligible tickets into stacks, works them one at a time, and ends with a summary. It asks you nothing until that summary, so it can run in the background. See [Orchestrate](orchestrate.md).
+- **One ticket, one PR.** [`execute-ticket`](../../.claude/skills/execute-ticket/SKILL.md) claims the ticket, creates its branch, and runs one implementer and one reviewer of the ticket's [tier](#tiers). Each PR stacks on the one before.
+- **Reviewed before it is submitted.** The reviewer checks each "Done when" item itself and runs `just check`. A failed review goes back for a fix. A ticket that fails twice, hits a blocked environment, or needs an expensive design choice stops with `needs:owner`. Only a passed ticket is submitted, and its PR records the verdict.
+- **Ambiguity is sorted by cost.** A choice that is cheap to change later is taken and listed in the PR under *Decisions taken*, where your review sees it. An expensive one stops the ticket with a question and a recommended answer, which the next planning session puts on the destination page.
+- **Tracker writes go through `.claude/agents-workflow/ticket.sh`**, so each step can be allowed or confirmed on its own in the permission rules. Run the script without arguments for its commands.
+- **Submitting needs your go-ahead.** [`submit-ticket`](../../.claude/skills/submit-ticket/SKILL.md) pushes and opens the PRs.
+- **Restacking.** When a lower branch changes, or the bottom PR merges, [`restack-stack`](../../.claude/skills/restack-stack/SKILL.md) moves the branches above.
+- **Done is automatic.** The `Closes #nn` line closes the issue when its PR lands, and a closed issue is Done.
+
+## Agents
+
+Execution sessions hand the hands-on work to agents defined in `.claude/agents/`. Each definition sets the agent's model and effort. The session picks the agent for the job and does not override its model.
+
+| Agent                | Model  | Used for                                                                                                   |
+| -------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `junior-implementer` | Sonnet | A `tier:junior` ticket, and the rest of any ticket a senior implementer handed off.                        |
+| `senior-implementer` | Opus   | A `tier:senior` ticket, settling or taking over an escalated ticket, and every fix after a failed review.  |
+| `junior-reviewer`    | Sonnet | Reviewing a finished `tier:junior` ticket.                                                                 |
+| `senior-reviewer`    | Opus   | Reviewing a finished `tier:senior` ticket, and reviewing a whole destination.                              |
+| `scout`              | Haiku  | Read-only lookups that need no judgment: the resume survey, the next free ID, where a term or ADR is used. |
+
+The reviewer is never the same agent run as the implementer. It checks the work and reports a verdict, but it does not fix anything.
+
+### Tiers
+
+Opus costs more tokens than Sonnet, so a ticket uses Opus only when it needs design judgment. The tier is a label, set in the planning session that makes the ticket Ready:
+
+- **`tier:junior`**: the "Done when" checklist and the linked ADRs settle what to build. The change stays in one component and follows patterns the code already has. Examples: a new command or endpoint over an existing service, a test for existing behaviour, a docs page written from settled decisions.
+- **`tier:senior`**: the ticket needs design judgment. It introduces an interface or pattern the code does not have yet, spans components, touches concurrency, persistence formats, or external interfaces, or its criteria leave room for interpretation.
+
+When in doubt, choose junior. A ticket whose only open part is one design choice is junior too: the planning session settles the choice, as an ADR or as a decision in the ticket.
+
+A ticket can move between tiers while it is executed: a junior agent that meets an unsettled design choice escalates it, and a senior implementer either settles it and hands the rest back, or takes the ticket over. [`execute-ticket`](../../.claude/skills/execute-ticket/SKILL.md) has the steps. Every escalation leaves a comment on the issue that starts with "Escalated to tier:senior" and names the reason. Planning sessions read these comments when they set tiers.
+
+Planning tickets have no tier. They run in a planning session, on the session's model.
+
+## Decisions
+
+Write an ADR in [Decisions](decisions/README.md) when a choice is hard to reverse or cuts across the project, or when it resolves an open question. Small choices stay in the PR or ticket.
+
+IDs are `ADRnnnn`, numbered in order and never reused. Filenames are the ID plus a slug, `ADRnnnn-title.md`, and each ADR sits in the folder for its status: `decisions/proposed/`, `accepted/`, `superseded/`, or `rejected/` (see [State folders](planning.md#state-folders)). Parallel planning branches can take the same number: `scout` checks every branch for the next free ID. Template:
+
+```markdown
+# ADRnnnn: <Title>
+
+Status: Proposed | Accepted | Superseded by [ADRnnnn](../accepted/ADRnnnn-<slug>.md) | Rejected
+Date: YYYY-MM-DD
+Question: <Link to the open question on the destination page, if any.>
+Issue: <Link to the planning ticket, if any.>
+
+## Context
+
+## Decision
+
+## Consequences
+
+## Alternatives considered
+
+<Options that were rejected, and why. This stops them coming back unnoticed.>
+```
+
+An ADR starts in `proposed/`, or in `accepted/` when the session that writes it also settles it. It moves from Proposed to Accepted once settled. A later ADR that replaces one supersedes it, and the old one links forward. A rejected option becomes an ADR with status Rejected, so it is not proposed again by accident. Every status change runs `.claude/agents-workflow/move-doc.sh`, which moves the file and sets the `Status:` line.
+
+An ADR is final once it reaches `main`. Until then it is still under review, so it can be changed or dropped: edit its content, or delete its file, on the branch that carries it.
+
+## Links
+
+Between docs pages, use relative Markdown links to the file, such as `[ADR0003](decisions/accepted/ADR0003-csv-output.md)` or `[INT0002](intents/accepted/INT0002-export-reports.md)`. Intents, destinations, and decisions move between [state folders](planning.md#state-folders), and `.claude/agents-workflow/move-doc.sh` rewrites the links to them when they do. In issues and PRs, write the bare ID (`ADR0003`, `DEST0002`): `.claude/agents-workflow/ticket-graph.sh` picks IDs up from there, and it stays valid when the file moves. Tickets don't name intents: they name their destination, which links its intents.
+
+## Scope changes
+
+Work beyond a destination's goal is ruled out on its page under *Non-goals*. Tickets that turn out to be out of scope are closed as "not planned".

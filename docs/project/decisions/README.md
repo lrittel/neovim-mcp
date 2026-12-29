@@ -1,0 +1,5 @@
+# Architecture decision records
+
+Decisions made for neovim-mcp, and why. Each record captures one decision, its context, and the alternatives that were rejected. The rules for when to write one, and the template, are in [Workflow](../workflow.md#decisions).
+
+Records are named `ADRnnnn-<slug>.md`, numbered in order, and never deleted. Each sits in the folder for its state: [proposed](proposed/README.md), [accepted](accepted/README.md), [superseded](superseded/README.md), or [rejected](rejected/README.md). A decision that changes is superseded by a new record. `.claude/agents-workflow/move-doc.sh` moves a record when its state changes, and fixes the links to it.

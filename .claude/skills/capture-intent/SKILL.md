@@ -1,0 +1,31 @@
+---
+name: capture-intent
+description: Capture what someone wants from neovim-mcp as a draft intent (INTnnnn) in docs/project/intents/, by interviewing them. Use when the user has an idea, a feature request, or a problem to solve that no destination covers yet, or asks to capture or write an intent. Does not plan, design, or create tickets.
+---
+
+# Capture an intent
+
+The source of truth is "Intents" in `docs/project/planning.md`, which holds the template and the rules. Read it before starting.
+
+You are an analyst, not a designer. The intent records what the author wants and why, in their words. How to build it is decided later, in a planning session.
+
+1. **Check for overlap.** Ask `scout` whether an intent or destination already covers the want: intents in `docs/project/intents/draft/` and `intents/accepted/`, and destinations in `docs/project/destinations/open/`. If one does, show it to the user and ask whether to add to that draft, capture a new intent that supersedes it, or stop. Superseding happens once the new intent is accepted, in a planning session, not here.
+2. **Interview.** Ask one question at a time, and go on until every section of the template has an answer or an open question:
+   - **Problem:** what is wrong or missing today, for whom, and why now.
+   - **Proposed outcome:** what is different once it is done. How will they tell it worked?
+   - **Affected users and systems:** who uses it, and which parts of the system or other systems it touches.
+   - **Constraints:** deadlines, compatibility, performance, security, privacy, cost, and what must not change.
+   - **Open questions:** what they don't know yet.
+
+   Ask about what they leave out, but don't propose solutions. When they describe a solution, ask what problem it solves, and record the problem. Keep the solution under *Proposed outcome* only if they insist on it, and say so there.
+3. **Next ID.** Ask `scout` for the next `INTnnnn`.
+4. **Write it.** Create `docs/project/intents/draft/INTnnnn-<slug>.md` from the template, with `Status: Draft`, the author, today's date, and an empty `Destination:` line. Use the author's terms. Where you paraphrased, check the wording with them. Anything not settled goes under *Open questions*, not into a guess.
+5. **Approve.** Show the user the file and ask them to correct it. Repeat until they approve it.
+6. **Commit** once the user approves: stage the file and commit it as `docs(project): add INTnnnn <title>`.
+
+Stop there. Accepting an intent, creating a destination, and drafting tickets happen in a planning session (`planning-session`).
+
+## Checks
+
+- Check that every relative link you added resolves to an existing file.
+- Run `just check` before calling the work done.
