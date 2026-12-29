@@ -1,0 +1,10 @@
+[package]
+name = "neovim-mcp"
+version = "0.1.0"
+edition = "2024"
+description = "A MCP server for interfacing with Neovim. Mainly to make switching between a chat and Neovim instance more efficient by providing more context to the LLM."
+readme = "README.md"
+# Prevents an accidental `cargo publish`. Remove it to publish the crate.
+publish = false
+
+[dependencies]

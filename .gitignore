@@ -1,0 +1,16 @@
+# Cargo
+/target/
+
+# Local configuration
+.env
+
+# direnv and Nix
+/.direnv/
+/result
+/result-*
+
+# Editors
+.idea/
+.vscode/
+*.sw?
+.DS_Store
